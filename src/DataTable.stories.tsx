@@ -1,5 +1,6 @@
 import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, fn, userEvent, within } from 'storybook/test';
 import { DataTable as D, type DataTablePaginationExposes } from '@primereact/ui/datatable';
 
 type Product = {
@@ -72,6 +73,21 @@ type Options = {
   selection: boolean;
   search: boolean;
 };
+type TableActions = {
+  onSearch?: (query: string) => void;
+  onSort?: (field: string, order: number) => void;
+  onPage?: (page: number) => void;
+  onSelect?: (keys: Record<string, boolean>) => void;
+  onResize?: (columnIndex: number, delta: number) => void;
+  onCellSave?: (change: { id: number; field: keyof Product; value: string | number }) => void;
+  onCellCancel?: () => void;
+  onAddRow?: (row: Product) => void;
+  onDeleteRows?: (ids: number[]) => void;
+  onStockChange?: (id: number, stock: number) => void;
+};
+
+type Appearance = Pick<Options, 'size' | 'showGridlines' | 'stripedRows'>;
+
 function CatalogTable({
   size,
   showGridlines,
@@ -83,9 +99,29 @@ function CatalogTable({
   resize,
   selection,
   search,
-}: Options) {
+  onSearch,
+  onSort,
+  onPage,
+  onSelect,
+  onResize,
+}: Options & TableActions) {
   const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<{ field?: keyof Product; order: 0 | 1 | -1 }>({ order: 0 });
+
+  function sortBy(field: keyof Product) {
+    const order = sort.field !== field || sort.order === 0 ? 1 : sort.order === 1 ? -1 : 0;
+    setSort({ field, order });
+    onSort?.(field, order);
+  }
   const [keys, setKeys] = useState<Record<string, boolean>>({});
+  function searchFor(value: string) {
+    setQuery(value);
+    onSearch?.(value);
+  }
+  function selectRows(value: Record<string, boolean>) {
+    setKeys(value);
+    onSelect?.(value);
+  }
   return (
     <>
       <Intro title="DataTable">
@@ -97,16 +133,21 @@ function CatalogTable({
         size={size === 'normal' ? undefined : size}
         showGridlines={showGridlines}
         stripedRows={stripedRows}
-        removableSort
+        sortField={sortable ? sort.field : undefined}
+        sortOrder={sortable ? sort.order : 0}
         paginator={pagination}
         defaultRows={8}
         scrollable={scrollable || frozen}
         scrollHeight={scrollable ? '320px' : undefined}
         resizableColumns={resize}
         columnResizeMode="fit"
+        onColumnResizeEnd={(event: { columnIndex: number; delta: number }) =>
+          onResize?.(event.columnIndex, event.delta)
+        }
+        onPageChange={(event: { page: number }) => onPage?.(event.page + 1)}
         selectionMode={selection ? 'multiple' : undefined}
         selectionKeys={selection ? keys : undefined}
-        onSelectionChange={(event: { value: Record<string, boolean> }) => setKeys(event.value)}
+        onSelectionChange={(event: { value: Record<string, boolean> }) => selectRows(event.value)}
         globalFilter={search ? query : undefined}
         globalFilterFields={['name', 'category', 'status']}
       >
@@ -117,33 +158,42 @@ function CatalogTable({
                 aria-label="전체 검색"
                 placeholder="상품명, 분류, 상태 검색"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => searchFor(e.target.value)}
               />
-              <Action onClick={() => setQuery('')}>초기화</Action>
+              <Action onClick={() => searchFor('')}>초기화</Action>
             </div>
           </D.Header>
         )}
         {selection && (
           <div className="toolbar selected-info">
             선택: {Object.values(keys).filter(Boolean).length}건{' '}
-            <Action onClick={() => setKeys({})}>선택 해제</Action>
+            <Action onClick={() => selectRows({})}>선택 해제</Action>
           </div>
         )}
         <D.TableContainer style={{ maxWidth: frozen ? 660 : undefined }}>
-          <D.Table style={{ minWidth: frozen ? 950 : 760 }}>
+          <D.Table role="grid" aria-label="상품 목록" style={{ minWidth: frozen ? 950 : 760 }}>
             <D.THead>
               <D.THeadRow>
                 {cols.map((c, index) => (
                   <D.THeadCell
                     key={c.field}
                     frozen={frozen && c.field === 'id'}
+                    aria-sort={
+                      sortable && sort.field === c.field && sort.order
+                        ? sort.order === 1
+                          ? 'ascending'
+                          : 'descending'
+                        : undefined
+                    }
                     style={{ minWidth: c.width }}
                   >
                     {sortable ? (
-                      <D.Sort field={c.field}>
-                        {c.label} <D.SortIndicator match="asc">▲</D.SortIndicator>
-                        <D.SortIndicator match="desc">▼</D.SortIndicator>
-                      </D.Sort>
+                      <button type="button" className="sort-button" onClick={() => sortBy(c.field)}>
+                        {c.label}
+                        {sort.field === c.field && sort.order !== 0 && (
+                          <span aria-hidden="true">{sort.order === 1 ? ' ▲' : ' ▼'}</span>
+                        )}
+                      </button>
                     ) : (
                       c.label
                     )}
@@ -190,7 +240,7 @@ function CatalogTable({
     </>
   );
 }
-const defaults: Options = {
+const defaults: Options & TableActions = {
   size: 'normal',
   showGridlines: false,
   stripedRows: false,
@@ -201,6 +251,16 @@ const defaults: Options = {
   resize: false,
   selection: false,
   search: false,
+  onSearch: fn(),
+  onSort: fn(),
+  onPage: fn(),
+  onSelect: fn(),
+  onResize: fn(),
+  onCellSave: fn(),
+  onCellCancel: fn(),
+  onAddRow: fn(),
+  onDeleteRows: fn(),
+  onStockChange: fn(),
 };
 const meta = {
   title: 'Data/DataTable',
@@ -211,7 +271,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'PrimeReact v11 Styled DataTable의 검색, 편집, 페이지 이동을 체험합니다. Canvas의 코드 편집에서 스토리와 Aura 테마를 바꿔볼 수 있습니다.',
+          'PrimeReact v11 Styled DataTable의 검색, 편집, 페이지 이동을 체험합니다. Controls에서 옵션을 변경하고 Actions, Interactions, Accessibility 패널에서 동작을 확인할 수 있습니다.',
       },
     },
   },
@@ -220,15 +280,39 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 export const Basic: Story = { args: { pagination: false } };
 export const CompactGrid: Story = { args: { size: 'small', showGridlines: true, stripedRows: true } };
-export const SortingFiltering: Story = { args: { sortable: true, search: true } };
-export const Pagination: Story = {};
+export const SortingFiltering: Story = {
+  args: { sortable: true, search: true },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByText('단가', { exact: true }));
+    await expect(args.onSort).toHaveBeenLastCalledWith('price', 1);
+    await userEvent.type(canvas.getByRole('textbox', { name: '전체 검색' }), '헤드셋');
+    await expect(canvas.getByRole('gridcell', { name: '헤드셋 06' })).toBeVisible();
+    await expect(canvas.queryByRole('gridcell', { name: '모니터 01' })).not.toBeInTheDocument();
+    await expect(args.onSearch).toHaveBeenLastCalledWith('헤드셋');
+  },
+};
+export const Pagination: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: '다음' }));
+    await expect(canvas.getByRole('gridcell', { name: '노트북 09' })).toBeVisible();
+    await expect(args.onPage).toHaveBeenLastCalledWith(2);
+  },
+};
 export const MultipleSelection: Story = { args: { selection: true, showGridlines: true } };
 export const ScrollAndFrozen: Story = {
   args: { pagination: false, scrollable: true, frozen: true, showGridlines: true },
 };
 export const ColumnResize: Story = { args: { resize: true, showGridlines: true } };
 
-function EditableTable() {
+function EditableTable({
+  size,
+  showGridlines,
+  stripedRows,
+  onCellSave,
+  onCellCancel,
+}: Appearance & TableActions) {
   const [rows, setRows] = useState(products.slice(0, 6));
   const draft = useRef<{ id: number; field: 'name' | 'price' | 'stock'; value: string } | null>(null);
   const [notice, setNotice] = useState('');
@@ -242,6 +326,7 @@ function EditableTable() {
       return;
     }
     setRows((old) => old.map((r) => (r.id === d.id ? { ...r, [d.field]: value } : r)));
+    onCellSave?.({ id: d.id, field: d.field, value });
     setNotice('셀 수정 완료');
   };
   return (
@@ -253,8 +338,9 @@ function EditableTable() {
         data={rows}
         dataKey="id"
         editMode="cell"
-        showGridlines
-        size="small"
+        showGridlines={showGridlines}
+        stripedRows={stripedRows}
+        size={size === 'normal' ? undefined : size}
         onCellEditInit={() => {
           draft.current = null;
           setNotice('');
@@ -263,10 +349,11 @@ function EditableTable() {
         onCellEditCancel={() => {
           draft.current = null;
           setNotice('편집 취소');
+          onCellCancel?.();
         }}
       >
         <D.TableContainer>
-          <D.Table>
+          <D.Table role="grid" aria-label="상품 셀 편집">
             <D.THead>
               <D.THeadRow>
                 {cols.map((c) => (
@@ -328,11 +415,33 @@ function EditableTable() {
   );
 }
 export const CellEditing: Story = {
-  render: () => <EditableTable />,
-  parameters: { controls: { disable: true } },
+  args: { size: 'small', showGridlines: true },
+  render: (args) => <EditableTable {...args} />,
+  parameters: { controls: { include: ['size', 'showGridlines', 'stripedRows'] } },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByText('모니터 01', { exact: true }));
+    const input = await canvas.findByRole('textbox', { name: '상품명' });
+    await userEvent.clear(input);
+    await userEvent.keyboard('편집된 상품');
+    await userEvent.keyboard('{Enter}');
+    await expect(await canvas.findByText('편집된 상품', { exact: true })).toBeVisible();
+    await expect(args.onCellSave).toHaveBeenLastCalledWith({
+      id: 1,
+      field: 'name',
+      value: '편집된 상품',
+    });
+  },
 };
 
-function GroupedInventoryTable() {
+function GroupedInventoryTable({
+  size,
+  showGridlines,
+  stripedRows,
+  onAddRow,
+  onDeleteRows,
+  onStockChange,
+}: Appearance & TableActions) {
   const [rows, setRows] = useState(() => products.slice(0, 5));
   const [selected, setSelected] = useState<number[]>([]);
   const nextId = useRef(50);
@@ -342,10 +451,12 @@ function GroupedInventoryTable() {
     const id = nextId.current++;
     const product = { id, name: '새 상품', category: '미분류', price: 0, stock: 0, status: '준비중' };
     setRows((previous) => [...previous, product]);
+    onAddRow?.(product);
   }
 
   function setStock(id: number, stock: number) {
     setRows((previous) => previous.map((row) => (row.id === id ? { ...row, stock } : row)));
+    onStockChange?.(id, stock);
   }
 
   return (
@@ -362,14 +473,21 @@ function GroupedInventoryTable() {
           onClick={() => {
             setRows((previous) => previous.filter(({ id }) => !selected.includes(id)));
             setSelected([]);
+            onDeleteRows?.(selected);
           }}
         >
           선택 삭제 ({selected.length})
         </Action>
       </div>
-      <D.Root data={rows} dataKey="id" showGridlines size="small">
+      <D.Root
+        data={rows}
+        dataKey="id"
+        showGridlines={showGridlines}
+        stripedRows={stripedRows}
+        size={size === 'normal' ? undefined : size}
+      >
         <D.TableContainer>
-          <D.Table style={{ minWidth: 620 }}>
+          <D.Table role="grid" aria-label="재고 관리" style={{ minWidth: 620 }}>
             <D.THead>
               <D.THeadRow>
                 <D.THeadCell rowSpan={2}>
@@ -444,6 +562,17 @@ function GroupedInventoryTable() {
 }
 
 export const GroupedInventory: Story = {
-  render: () => <GroupedInventoryTable />,
-  parameters: { controls: { disable: true } },
+  args: { size: 'small', showGridlines: true },
+  render: (args) => <GroupedInventoryTable {...args} />,
+  parameters: { controls: { include: ['size', 'showGridlines', 'stripedRows'] } },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: '행 추가' }));
+    await expect(canvas.getByRole('gridcell', { name: '새 상품' })).toBeVisible();
+    await expect(args.onAddRow).toHaveBeenLastCalledWith(expect.objectContaining({ id: 50 }));
+    await userEvent.click(canvas.getByRole('checkbox', { name: '50번 선택' }));
+    await userEvent.click(canvas.getByRole('button', { name: '선택 삭제 (1)' }));
+    await expect(canvas.queryByRole('gridcell', { name: '새 상품' })).not.toBeInTheDocument();
+    await expect(args.onDeleteRows).toHaveBeenLastCalledWith([50]);
+  },
 };

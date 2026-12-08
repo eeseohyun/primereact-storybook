@@ -13,11 +13,14 @@ npm run storybook
 
 기본 주소는 http://localhost:6006 입니다.
 
-## 코드 Playground
+## Storybook 패널
 
-Canvas의 **코드 편집**에서 `Story.tsx`와 `theme.ts`를 수정하고 **코드 실행**을 누르면 격리된 미리보기에서 결과를 볼 수 있습니다. **브라우저에 저장**으로 같은 브라우저에서 저장본을 다시 열고, **원본 복원**으로 기본 예제로 돌아갈 수 있습니다. 복원본을 유지하려면 다시 저장하세요.
+DataTable 스토리의 Canvas 하단에서 네 패널을 사용할 수 있습니다.
 
-편집기는 예제의 React, PrimeReact DataTable, Aura 테마 import를 지원합니다.
+- **Controls** · 크기, 줄무늬, 테두리와 스토리에 제공된 동작 옵션을 바꿉니다.
+- **Actions** · 검색, 정렬, 페이지 이동, 선택, 열 크기 조정, 셀 저장, 행 추가·삭제 이벤트의 인자를 확인합니다.
+- **Interactions** · Sorting Filtering, Pagination, Cell Editing, Grouped Inventory 스토리에서 자동 사용자 흐름을 확인하고 재실행합니다.
+- **Accessibility** · 렌더링된 표의 axe 검사 결과를 확인합니다. 자동으로 판단할 수 없는 항목은 Incomplete에 표시됩니다.
 
 ## 예제
 

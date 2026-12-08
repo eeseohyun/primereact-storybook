@@ -3,7 +3,7 @@ storybook-static/
 .env.local
 .env.*.local
 
-.playground/
 .env
 .env.*
 !.env.example
+.playground/
