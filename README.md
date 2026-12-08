@@ -2,6 +2,8 @@
 
 PrimeReact v11 DataTable과 Aura 테마를 사용한 예제 카탈로그입니다.
 
+[배포된 Storybook 열기](https://primereact-storybook-three.vercel.app/)
+
 ## 실행
 
 Node.js 20 이상에서 실행합니다.
